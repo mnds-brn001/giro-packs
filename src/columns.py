@@ -1,6 +1,13 @@
-"""Mapeamento canônico das 87 colunas da Tabela Mestra de Tracking."""
+"""Mapeamento canônico da Tabela Mestra de Tracking.
+
+O extrato de nov/2026 tem 91 colunas. Três campos novos entram entre a
+hierarquia de origem e o canal do cliente, e o canal deixa a coluna V.
+A leitura amarra pelo texto do cabeçalho, nunca pela letra.
+"""
 
 from __future__ import annotations
+
+import re
 
 # Chaves internas → nome exato no Excel
 COL = {
@@ -25,6 +32,10 @@ COL = {
     "origin_state": "发件人州(Estado de origem)",
     "origin_city": "发件人城市(Cidade do remetente)",
     "origin_hierarchy": "发件地区类型(Hierarquia urbana de origem)",
+    "collect_point": "揽收网点(Ponto de coleta)",
+    "collect_point_cep": "揽收网点邮编(CEP do Ponto de Coleta)",
+    "distance_g3_km": "距离G3直线公里数(Distância até o G3 (km))",
+    "client_channel": "客户渠道(Canal do cliente)",
     "client": "客户名称(Nome do cliente)",
     "merchant": "商户名称(Nome do Cliente Merchant)",
     "region": "大区(Região)",
@@ -109,6 +120,10 @@ LABEL = {
     "zone": "Zona",
     "city_type": "Tipo cidade",
     "client": "Cliente",
+    "client_channel": "Canal do cliente",
+    "collect_point": "Ponto de coleta",
+    "collect_point_cep": "CEP do ponto de coleta",
+    "distance_g3_km": "Distância até o G3 (km)",
     "merchant": "Merchant",
     "region": "Região",
     "pre_point": "Ponto pré-entrega",
@@ -201,6 +216,7 @@ NUMERIC_KEYS = [
     "closed_loop_days",
     "delay_h",
     "delay_days",
+    "distance_g3_km",
 ]
 
 DELIVERED_STATUS = {"Pedido entregue"}
@@ -214,3 +230,95 @@ IN_TRANSIT_STATUS = {
     "Pacote armazenado",
 }
 ANOMALY_STATUS = {"Pedido com anomalia"}
+
+_DUP_SUFFIX = re.compile(r"\.\d+$")
+
+REPEAT_GROUPS = {
+    "实际到件分拨中心(Centro real de chegada)": ("hub1_center", "hub2_center", "hub3_center"),
+    "下一站(Próximo ponto)": ("hub1_next", "hub2_next", "hub3_next"),
+}
+REPEAT_KEYS = {key for group in REPEAT_GROUPS.values() for key in group}
+COLLECT_BLOCK = (
+    "origin_hierarchy",
+    "collect_point",
+    "collect_point_cep",
+    "distance_g3_km",
+    "client_channel",
+    "client",
+)
+
+
+class HeaderBindError(ValueError):
+    """O extrato não casa com o bloco de coleta ou repetiu um cabeçalho único."""
+
+
+def header_base(name: object) -> str:
+    return _DUP_SUFFIX.sub("", str(name).strip())
+
+
+def bind_headers(columns: list[object]) -> dict[str, object]:
+    """Casa cada cabeçalho com a chave interna, na ordem em que aparece.
+
+    Cabeçalhos repetidos (centro de chegada e próximo ponto) ocupam HUB1, HUB2
+    e HUB3 nessa ordem, mesmo quando o pandas já acrescentou .1 e .2.
+    """
+    explicit = {header: key for key, header in COL.items()}
+    unique = {header_base(header): key for key, header in COL.items() if key not in REPEAT_KEYS}
+    mapping: dict[str, object] = {}
+    assigned: set[int] = set()
+
+    for index, actual in enumerate(columns):
+        key = explicit.get(actual)
+        if key is None or key in mapping:
+            continue
+        mapping[key] = actual
+        assigned.add(index)
+
+    for index, actual in enumerate(columns):
+        if index in assigned:
+            continue
+        base = header_base(actual)
+        group = REPEAT_GROUPS.get(base)
+        if group is None:
+            continue
+        pending = [key for key in group if key not in mapping]
+        if not pending:
+            raise HeaderBindError(f"Cabeçalho repetido além do esperado: {base}")
+        mapping[pending[0]] = actual
+        assigned.add(index)
+
+    for index, actual in enumerate(columns):
+        if index in assigned:
+            continue
+        key = unique.get(header_base(actual))
+        if key is None:
+            continue
+        if key in mapping:
+            raise HeaderBindError(f"Cabeçalho único repetido: {header_base(actual)}")
+        mapping[key] = actual
+
+    _check_collect_block(columns)
+    return mapping
+
+
+def _check_collect_block(columns: list[object]) -> None:
+    bases = [header_base(col) for col in columns]
+    positions = {key: bases.index(header_base(COL[key])) for key in COLLECT_BLOCK if header_base(COL[key]) in bases}
+    new_keys = ("collect_point", "collect_point_cep", "distance_g3_km", "client_channel")
+    found = [key for key in new_keys if key in positions]
+    if not found:
+        return
+    if len(found) != len(new_keys):
+        missing = [COL[key] for key in new_keys if key not in positions]
+        raise HeaderBindError(
+            "Bloco de coleta incompleto. Faltou: " + "; ".join(missing)
+        )
+    order = [key for key in COLLECT_BLOCK if key in positions]
+    indexes = [positions[key] for key in order]
+    if indexes != sorted(indexes):
+        raise HeaderBindError("Bloco de coleta fora de ordem entre hierarquia de origem e nome do cliente.")
+    if "origin_hierarchy" in positions and "client" in positions:
+        allowed = {header_base(COL[key]) for key in COLLECT_BLOCK}
+        for base in bases[positions["origin_hierarchy"] + 1 : positions["client"]]:
+            if base not in allowed:
+                raise HeaderBindError(f"Coluna inesperada entre hierarquia de origem e nome do cliente: {base}")

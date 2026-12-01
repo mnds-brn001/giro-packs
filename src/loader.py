@@ -8,7 +8,7 @@ from typing import BinaryIO
 import numpy as np
 import pandas as pd
 
-from .columns import COL, DATETIME_KEYS, NUMERIC_KEYS
+from .columns import DATETIME_KEYS, NUMERIC_KEYS, bind_headers
 from .validate import ValidationReport, validate_tracking_data
 
 EMPTY_MARKERS = {"", "--", "—", "nan", "None", "NaT", "null", "NULL"}
@@ -34,10 +34,14 @@ def _to_datetime(series: pd.Series) -> pd.Series:
 
 
 def rename_to_canonical(df: pd.DataFrame) -> pd.DataFrame:
-    """Renomeia colunas Excel → chaves canônicas; mantém extras se existirem."""
-    reverse = {v: k for k, v in COL.items()}
-    out = df.rename(columns=reverse)
-    return out
+    """Renomeia colunas Excel → chaves canônicas; mantém extras se existirem.
+
+    A letra da coluna não entra na conta. Cabeçalho repetido ocupa HUB1, HUB2
+    e HUB3 na ordem em que aparece. Bloco de coleta incompleto ou fora de ordem
+    interrompe a leitura.
+    """
+    reverse = {actual: key for key, actual in bind_headers(list(df.columns)).items()}
+    return df.rename(columns=reverse)
 
 
 def enrich(df: pd.DataFrame, as_of: pd.Timestamp | None = None) -> pd.DataFrame:
