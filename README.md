@@ -26,11 +26,12 @@ pip install -r requirements.txt
 ```
 
 1. Planilha `prazo e responsabilidade last mile.xlsx` em `data\prazo\`
-2. Opera GX na porta 9223, com a aba do Manage Express aberta. O script lê a sessão do navegador e não guarda token.
+2. `abrir_opera.bat`. Ele sobe o Opera GX na porta 9223. Se o Opera já estiver aberto sem essa porta, fecha e reabre a última sessão. Depois entre no Manage Express nessa janela. O extrator lê a sessão do navegador e não guarda token.
 3. Rodar um dos atalhos:
 
 | Atalho | O que faz |
 |---|---|
+| `abrir_opera.bat` | Abre o Opera GX na porta 9223 |
 | `acompanhamento_diario.bat` | Livro aberto (inbound dos últimos 30 dias) e o pack do dia |
 | `performance_sla_lm.bat` | Entregues (inbound dos últimos 7 dias) e a performance SLA |
 | `abertos_e_entregues.bat` | Os dois extratos, o pack e a performance |
