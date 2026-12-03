@@ -25,9 +25,19 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-1. Extração Express/SRM (`monitoramento da pontualidade de pedido-20YYMMDD….xlsx`) em `data\monitoramento\`
-2. Planilha `prazo e responsabilidade last mile.xlsx` em `data\prazo\`
-3. Rodar:
+1. Planilha `prazo e responsabilidade last mile.xlsx` em `data\prazo\`
+2. Opera GX na porta 9223, com a aba do Manage Express aberta. O script lê a sessão do navegador e não guarda token.
+3. Rodar um dos atalhos:
+
+| Atalho | O que faz |
+|---|---|
+| `acompanhamento_diario.bat` | Livro aberto (inbound dos últimos 30 dias) e o pack do dia |
+| `performance_sla_lm.bat` | Entregues (inbound dos últimos 7 dias) e a performance SLA |
+| `abertos_e_entregues.bat` | Os dois extratos, o pack e a performance |
+
+`performance_sla_lm.bat 2026-12-03` muda só a DIN do relatório. A janela dos entregues continua nos últimos 7 dias. Para outra janela: `python scripts\extract_express.py --kind entregues --start YYYY-MM-DD --end YYYY-MM-DD`.
+
+O pack também roda direto se o xlsx já estiver em `data\monitoramento\`:
 
 ```powershell
 python scripts\generate_daily_pack.py --as-of 2026-09-16
