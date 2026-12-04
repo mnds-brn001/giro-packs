@@ -73,6 +73,7 @@ async ({ path, body }) => {
     method: "POST",
     headers: {
       accept: "application/json, text/plain, */*",
+      "accept-language": "pu",
       "content-type": "application/json",
       token
     },
